@@ -1481,3 +1481,41 @@ def test_valid_regression_evidence_writes_pass_reports(tmp_path: Path) -> None:
     assert "| 通过命令 | 4/4 |" in (tmp_path / "final-report.md").read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize("bad_probes", [7, "not a mapping"])
+def test_capacity_report_tolerates_missing_optional_search_metadata(
+    tmp_path: Path, bad_probes: object
+) -> None:
+    campaign_data, items, capacities, recovery, faults, regression = (
+        complete_formal_evidence(3)
+    )
+    campaign_data["versions"] = {version: {} for version in campaign_evidence.VERSIONS}
+    capacities["baseline"].update(pretest="not a mapping", probes=bad_probes)
+    capacities["optimized"].update(
+        pretest={"estimate_qps": 750}, probes={"700": "PASS", "800": "FAIL"}
+    )
+    for version, capacity in capacities.items():
+        (tmp_path / f"capacity-{version}.json").write_text(
+            json.dumps(capacity), encoding="utf-8"
+        )
+    (tmp_path / "manifest.json").write_text("{}", encoding="utf-8")
+
+    details = aggregate_report.write_capacity(tmp_path)
+    final = aggregate_report.write_final(
+        tmp_path, campaign_data, [], details, items, recovery, faults, regression
+    )
+
+    assert final["verdict"] == "PASS"
+    report = (tmp_path / "capacity-report.md").read_text(encoding="utf-8")
+    baseline = next(line for line in report.splitlines() if line.startswith("| baseline "))
+    optimized = next(line for line in report.splitlines() if line.startswith("| optimized "))
+    assert [cell.strip() for cell in baseline.split("|")[1:5]] == [
+        "baseline", "—", "—", "—"
+    ]
+    assert [cell.strip() for cell in optimized.split("|")[1:5]] == [
+        "optimized", "750", "—", "2"
+    ]
+    final_report = (tmp_path / "final-report.md").read_text(encoding="utf-8")
+    assert "| baseline | — | — |" in final_report
+    assert "| optimized | 750 | — |" in final_report
