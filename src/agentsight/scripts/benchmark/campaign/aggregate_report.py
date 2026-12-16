@@ -279,6 +279,12 @@ def write_performance(results: Path, rows: list[dict[str, Any]]) -> None:
     )
 
 
+def pretest_estimate_qps(capacity: dict[str, Any]) -> Any:
+    """Read the optional QPS estimate from a capacity artifact."""
+    pretest = capacity.get("pretest")
+    return pretest.get("estimate_qps") if isinstance(pretest, dict) else None
+
+
 def write_capacity(results: Path) -> dict[str, dict[str, Any]]:
     """Write confirmed sustainable capacities and preserve missing results."""
     capacities = {}
@@ -296,11 +302,10 @@ def write_capacity(results: Path) -> dict[str, dict[str, Any]]:
         value = read_json(path) if path.exists() else {}
         capacities[version] = value
         confirmation = value.get("confirmation") or {}
-        pretest = value.get("pretest") or {}
-        probes = value.get("probes") or {}
-        probe_count = len(probes) if value else None
+        probes = value.get("probes")
+        probe_count = len(probes) if isinstance(probes, dict) else None
         lines.append(
-            f"| {version} | {display(pretest.get('estimate_qps'))} | "
+            f"| {version} | {display(pretest_estimate_qps(value))} | "
             f"{display(value.get('search_start_qps'))} | {display(probe_count)} | "
             f"{display(value.get('maximum_sustainable_qps'))} | "
             f"{display(value.get('confirmed_lower_bound_qps'))} | "
@@ -822,9 +827,8 @@ def write_final(
     capacity_delta = comparison["metrics"]["maximum_sustainable_qps"]["delta_pct"]
     for version in ("baseline", "optimized"):
         capacity = capacities.get(version, {})
-        pretest = capacity.get("pretest") or {}
         capacity_lines.append(
-            f"| {version} | {display(pretest.get('estimate_qps'))} | "
+            f"| {version} | {display(pretest_estimate_qps(capacity))} | "
             f"{display(capacity.get('search_start_qps'))} | "
             f"{display(capacity.get('maximum_sustainable_qps'))} | "
             f"{display(capacity.get('first_failed_qps'))} | "
